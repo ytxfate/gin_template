@@ -1,19 +1,19 @@
 package configs
 
 import (
-	"gin_template/pkg/deployenv"
-	gaussdb "gin_template/pkg/gaussdb"
-	mongodb "gin_template/pkg/mongodb"
+	"gin_template/pkg/gaussdbgorm"
+	"gin_template/pkg/mongodb"
 	"gin_template/pkg/nacos"
+	"gin_template/pkg/syscfg"
 
 	"gopkg.in/yaml.v3"
 )
 
 var MgConf *mongodb.MongodbConf
 
-func initMgConf(env deployenv.DeployEnv, nacosToken string) {
+func initMgConf(env syscfg.DeployEnv, nacosToken string) {
 	dataId := "mongodb-standalone-test-test"
-	if env == deployenv.PROD {
+	if env == syscfg.PROD {
 		dataId = "mongodb-rs-database-user"
 	}
 	cfg, _, err := nacos.NacosCli.GetConfig(nacosToken, dataId)
@@ -26,11 +26,11 @@ func initMgConf(env deployenv.DeployEnv, nacosToken string) {
 	}
 }
 
-var GaussCfg *gaussdb.GaussDBConf
+var GaussCfg *gaussdbgorm.GaussDBConf
 
-func initGaussCfg(env deployenv.DeployEnv, nacosToken string) {
+func initGaussCfg(env syscfg.DeployEnv, nacosToken string) {
 	dataId := "gaussdb-standalone-test-test"
-	if env == deployenv.PROD {
+	if env == syscfg.PROD {
 		dataId = "gaussdb-rs-database-user"
 	}
 	cfg, _, err := nacos.NacosCli.GetConfig(nacosToken, dataId)
@@ -43,7 +43,7 @@ func initGaussCfg(env deployenv.DeployEnv, nacosToken string) {
 	}
 }
 
-func InitAllDBConfig(env deployenv.DeployEnv) error {
+func InitAllDBConfig(env syscfg.DeployEnv) error {
 	token, err := nacos.NacosCli.Login()
 	if err != nil {
 		return err

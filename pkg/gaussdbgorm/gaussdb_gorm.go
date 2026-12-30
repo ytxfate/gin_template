@@ -12,16 +12,8 @@ import (
 	"github.com/things-go/gormzap"
 	"gorm.io/driver/gaussdb"
 	"gorm.io/gorm"
-	"gorm.io/gorm/schema"
-
 	glog "gorm.io/gorm/logger"
-)
-
-var (
-	GDB       *gorm.DB
-	DB        *sql.DB
-	onceConn  sync.Once
-	onceClose sync.Once
+	"gorm.io/gorm/schema"
 )
 
 type GaussDBConf struct {
@@ -33,7 +25,7 @@ type GaussDBConf struct {
 	Sslmode  string `yaml:"SSLMODE"`
 }
 
-func guassDBDNSBuilder(g *GaussDBConf) string {
+func gaussDBDNSBuilder(g *GaussDBConf) string {
 	dsnBuilder := strings.Builder{}
 	dsnBuilder.WriteString("host=")
 	dsnBuilder.WriteString(g.Host)
@@ -52,79 +44,67 @@ func guassDBDNSBuilder(g *GaussDBConf) string {
 	return dsnBuilder.String()
 }
 
-// 连接 GaussDB
-func InitGaussDBGorm(g *GaussDBConf) error {
+type GaussDBTool struct {
+	GDB      *gorm.DB
+	onceConn sync.Once
+	cfg      GaussDBConf
+}
+
+func NewGaussDBTool(cfg GaussDBConf) *GaussDBTool {
+	return &GaussDBTool{cfg: cfg}
+}
+
+func (gt *GaussDBTool) Connect() error {
 	var err error
-	onceConn.Do(func() {
-		err = connectGaussDB(g)
+	gt.onceConn.Do(func() {
+		l := gormzap.New(logger.GetLogger(), gormzap.WithConfig(glog.Config{
+			SlowThreshold: time.Second, // 一秒以上才算慢SQL
+			LogLevel:      glog.Warn,   // 日志等级
+		}))
+		gt.GDB, err = gorm.Open(
+			gaussdb.New(gaussdb.Config{DSN: gaussDBDNSBuilder(&gt.cfg)}),
+			&gorm.Config{
+				NamingStrategy: schema.NamingStrategy{
+					SingularTable: true, // 禁用复数表名
+					TablePrefix:   "",
+				},
+				QueryFields: true, // 避免部分struct内gorm column大小写导致绑定失败
+				Logger:      l,
+			})
+		if err != nil {
+			return
+		}
+		var db *sql.DB
+		db, err = gt.GDB.DB()
+		if err != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.TODO(), time.Second*5)
+		defer cancel()
+		err = db.PingContext(ctx)
+		if err != nil {
+			return
+		}
+		// SetMaxIdleCons 设置连接池中的最大闲置连接数。
+		db.SetMaxIdleConns(3)
+		// SetMaxOpenCons 设置数据库的最大连接数量。
+		db.SetMaxOpenConns(3)
+		// SetConnMaxLifetiment 设置连接的最大可复用时间。
+		db.SetConnMaxLifetime(time.Hour)
+		logger.Info("GaussDB connect...")
 	})
 	return err
 }
 
-func connectGaussDB(g *GaussDBConf) error {
-	if g == nil {
-		g = &GaussDBConf{
-			Host:     "127.0.0.1",
-			Port:     5432,
-			User:     "gaussdb",
-			Password: "Gaussdb@1",
-			DbName:   "postgres",
-			Sslmode:  "disable",
+func (gt *GaussDBTool) Close() error {
+	logger.Info("GaussDB closed")
+	if gt.GDB != nil {
+		db, err := gt.GDB.DB()
+		if err != nil {
+			return err
 		}
-	}
-	var err error
-	l := gormzap.New(logger.GetLogger(), gormzap.WithConfig(glog.Config{
-		SlowThreshold: time.Second, // 一秒以上才算慢SQL
-		LogLevel:      glog.Warn,   // 日志等级
-	}))
-	GDB, err = gorm.Open(gaussdb.New(gaussdb.Config{
-		DSN: guassDBDNSBuilder(g),
-	}), &gorm.Config{
-		NamingStrategy: schema.NamingStrategy{
-			SingularTable: true, // 禁用复数表名
-		},
-		QueryFields: true,
-		Logger:      l,
-	})
-	if err != nil {
-		logger.Errorf("GaussDB connect error: %s", err.Error())
+		err = db.Close()
 		return err
 	}
-	DB, err = GDB.DB()
-	if err != nil {
-		logger.Errorf("GaussDB get DB error: %s", err.Error())
-		return err
-	}
-	ctx, cancel := context.WithTimeout(context.TODO(), time.Second*5)
-	defer cancel()
-	err = DB.PingContext(ctx)
-	if err != nil {
-		logger.Errorf("GaussDB ping error: %s", err.Error())
-		return err
-	}
-	// SetMaxIdleCons 设置连接池中的最大闲置连接数。
-	DB.SetMaxIdleConns(3)
-	// SetMaxOpenCons 设置数据库的最大连接数量。
-	DB.SetMaxOpenConns(10)
-	// SetConnMaxLifetiment 设置连接的最大可复用时间。
-	DB.SetConnMaxLifetime(time.Hour)
-	logger.Info("GaussDB connect")
 	return nil
-}
-
-// 关闭 GaussDB
-func CloseGaussDB() error {
-	var err error
-	onceClose.Do(func() {
-		if DB != nil {
-			err = DB.Close()
-		}
-	})
-	if err != nil {
-		logger.Warnf("GaussDB close error: %s", err.Error())
-		return err
-	} else {
-		logger.Info("GaussDB closed")
-		return nil
-	}
 }

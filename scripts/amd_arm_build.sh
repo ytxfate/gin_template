@@ -46,9 +46,9 @@ fi
 cd $module_path
 export GOOS=linux GOARCH=amd64 CGO_ENABLED=0 && \
     go build -a -ldflags "-extldflags '-static' $build_infos" -o "../../$amd64_name"
-cd ../../ 
+cd - > /dev/null 2>&1
 # linux arm64 
 cd $module_path
 export GOOS=linux GOARCH=arm64 CGO_ENABLED=0 && \
     go build -a -ldflags "-extldflags '-static' $build_infos" -o "../../$arm64_name"
-cd ../../ 
+cd - > /dev/null 2>&1

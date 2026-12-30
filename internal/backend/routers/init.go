@@ -4,8 +4,8 @@ import (
 	"gin_template/internal/backend/docs"
 	"gin_template/internal/backend/middleware"
 	"gin_template/internal/backend/webconfig"
-	"gin_template/pkg/deployenv"
 	"gin_template/pkg/logger"
+	"gin_template/pkg/syscfg"
 
 	"github.com/gin-gonic/gin"
 	swaggerfiles "github.com/swaggo/files"
@@ -37,7 +37,7 @@ func Init() *gin.Engine {
 	for _, opt := range options {
 		opt(api)
 	}
-	if webconfig.Cfg.Env != deployenv.PROD {
+	if webconfig.Cfg.Env != syscfg.PROD {
 		// 设置 swagger 文档信息
 		docs.SwaggerInfo.Title = webconfig.Cfg.Web.Title
 		docs.SwaggerInfo.Description = webconfig.Cfg.Web.Description

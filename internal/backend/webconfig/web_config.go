@@ -2,7 +2,7 @@ package webconfig
 
 import (
 	"encoding/json"
-	"gin_template/pkg/deployenv"
+	"gin_template/pkg/syscfg"
 	"sync"
 )
 
@@ -57,20 +57,17 @@ func WithApiPrefixPath(apiPrefixPath string) webOption {
 }
 
 type Config struct {
-	Env deployenv.DeployEnv
+	Env syscfg.DeployEnv
 	Web *Web `yaml:"web"`
 }
 
-func InitConfig(webCfg *Web, env deployenv.DeployEnv) {
+func InitConfig(webCfg *Web, env syscfg.DeployEnv) {
 	once.Do(func() {
 		initConfig(webCfg, env)
 	})
 }
 
-func initConfig(webCfg *Web, env deployenv.DeployEnv) {
-	if !env.IsValid() {
-		panic("env enum not match")
-	}
+func initConfig(webCfg *Web, env syscfg.DeployEnv) {
 	Cfg = &Config{
 		Env: env,
 		Web: webCfg,

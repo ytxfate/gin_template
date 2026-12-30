@@ -1,6 +1,8 @@
 package logger
 
-import "go.uber.org/zap"
+import (
+	"go.uber.org/zap"
+)
 
 func Debug(msg string, fields ...zap.Field) {
 	GetLogger().Debug(msg, fields...)
@@ -30,86 +32,97 @@ func Fatal(msg string, fields ...zap.Field) {
 	GetLogger().Fatal(msg, fields...)
 }
 
-func Debugf(template string, args ...any) {
+func Debugf(template string, args ...interface{}) {
 	GetLogger().Sugar().Debugf(template, args...)
 }
 
-func Infof(template string, args ...any) {
+func Infof(template string, args ...interface{}) {
 	GetLogger().Sugar().Infof(template, args...)
 }
 
-func Warnf(template string, args ...any) {
+func Warnf(template string, args ...interface{}) {
 	GetLogger().Sugar().Warnf(template, args...)
 }
 
-func Errorf(template string, args ...any) {
+func Errorf(template string, args ...interface{}) {
 	GetLogger().Sugar().Errorf(template, args...)
 }
 
-func DPanicf(template string, args ...any) {
+func DPanicf(template string, args ...interface{}) {
 	GetLogger().Sugar().DPanicf(template, args...)
 }
 
-func Panicf(template string, args ...any) {
+func Panicf(template string, args ...interface{}) {
 	GetLogger().Sugar().Panicf(template, args...)
 }
 
-func Fatalf(template string, args ...any) {
+func Fatalf(template string, args ...interface{}) {
 	GetLogger().Sugar().Fatalf(template, args...)
 }
 
+var logNamedMapping = make(map[string]*zap.Logger)
+
+func GetNamedLog(name string) *zap.Logger {
+	log, ok := logNamedMapping[name]
+	if !ok {
+		log = GetLogger().Named(name)
+		logNamedMapping[name] = log
+	}
+	return log
+}
+
 func NDebug(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Debug(msg, fields...)
+	GetNamedLog(name).Debug(msg, fields...)
 }
 
 func NInfo(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Info(msg, fields...)
+	GetNamedLog(name).Info(msg, fields...)
 }
 
 func NWarn(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Warn(msg, fields...)
+	GetNamedLog(name).Warn(msg, fields...)
 }
 
 func NError(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Error(msg, fields...)
+	GetNamedLog(name).Error(msg, fields...)
 }
 
 func NDPanic(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).DPanic(msg, fields...)
+	GetNamedLog(name).DPanic(msg, fields...)
 }
 
 func NPanic(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Panic(msg, fields...)
+	GetNamedLog(name).Panic(msg, fields...)
 }
 
 func NFatal(name string, msg string, fields ...zap.Field) {
-	GetNameLogger(name).Fatal(msg, fields...)
+	GetNamedLog(name).Fatal(msg, fields...)
 }
 
-func NDebugf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Debugf(template, args...)
+func NDebugf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Debugf(template, args...)
 }
 
-func NInfof(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Infof(template, args...)
+func NInfof(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Infof(template, args...)
 }
 
-func NWarnf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Warnf(template, args...)
+func NWarnf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Warnf(template, args...)
 }
 
-func NErrorf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Errorf(template, args...)
+func NErrorf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Errorf(template, args...)
 }
 
-func NDPanicf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().DPanicf(template, args...)
+func NDPanicf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().DPanicf(template, args...)
 }
 
-func NPanicf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Panicf(template, args...)
+func NPanicf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Panicf(template, args...)
 }
 
-func NFatalf(name string, template string, args ...any) {
-	GetNameLogger(name).Sugar().Fatalf(template, args...)
+func NFatalf(name string, template string, args ...interface{}) {
+	GetNamedLog(name).Sugar().Fatalf(template, args...)
 }
