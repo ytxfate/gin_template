@@ -1,31 +1,19 @@
 package nacos
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"gin_template/pkg/deployenv"
-	"gin_template/pkg/hostlookup"
-	"gin_template/pkg/request"
-	"io"
+	"gin_template/pkg/logger"
+	"gin_template/pkg/syscfg"
 	"net/http"
 	"sync"
 	"time"
+
+	"resty.dev/v3"
 )
 
-const (
-	prodNacosHost  string = "nacos-server-standalone"
-	localNacosHost string = "test-nacos-server" // 本地测试使用
-)
-
-type nacosServerConfig struct {
-	addr      string
-	namespace string
-	group     string
-	username  string
-	password  string
-}
+var restyCli = resty.New().
+	SetTimeout(time.Second * 5)
 
 type cli struct{}
 
@@ -33,40 +21,6 @@ var (
 	NacosCli *cli
 	onceInit sync.Once
 )
-
-var nacosCfg = &nacosServerConfig{
-	addr:      base64Decoder("MTI3LjAuMC4xOjg4NDg="), // 127.0.0.1:8848
-	namespace: "public",
-	group:     "DEFAULT_GROUP",
-	username:  base64Decoder("bmFjb3M="), // nacos
-	password:  base64Decoder("bmFjb3M="), // nacos
-}
-
-func InitNacos(env deployenv.DeployEnv) deployenv.DeployEnv {
-	var realEnv = env
-	onceInit.Do(func() {
-		if env == deployenv.PROD || hostlookup.HostLookup(prodNacosHost, time.Second) {
-			nacosCfg = &nacosServerConfig{
-				addr:      prodNacosHost + ":8848",
-				namespace: "public",
-				group:     "DEFAULT_GROUP",
-				username:  base64Decoder("bmFjb3M="), // nacos
-				password:  base64Decoder("bmFjb3M="), // nacos
-			}
-			realEnv = deployenv.PROD
-		}
-		// 临时用于本地判断, 可移除
-		if hostlookup.HostLookup(localNacosHost, time.Second) {
-			nacosCfg.addr = localNacosHost + ":8848"
-		}
-	})
-	return realEnv
-}
-
-func base64Decoder(s string) string {
-	res, _ := base64.StdEncoding.DecodeString(s)
-	return string(res)
-}
 
 type loginRes struct {
 	AccessToken string `json:"accessToken"`
@@ -78,32 +32,44 @@ type loginRes struct {
 // nacos 认证获取 token
 func (c *cli) Login() (token string, err error) {
 	// curl -X POST 'http://127.0.0.1:8848/nacos/v3/auth/user/login' -d 'username=xxx&password=xxx'
-	resp, err := request.NewRequest(
-		fmt.Sprintf("http://%s/nacos/v3/auth/user/login", nacosCfg.addr),
-		request.WithMethod(http.MethodPost),
-		request.WithTimeout(time.Second*5),
-		request.WithParams([][2]string{
-			{"username", nacosCfg.username},
-			{"password", nacosCfg.password},
-		}),
-	).Do()
+	var resp *resty.Response
+	resp, err = restyCli.R().
+		SetRetryCount(3).
+		SetRetryWaitTime(time.Second).
+		SetRetryAllowNonIdempotent(true).
+		SetRetryConditions(
+			func(r *resty.Response, err error) bool { // return true to retry
+				return r.StatusCode() != http.StatusOK
+			},
+		).
+		SetQueryParams(map[string]string{
+			"username": syscfg.Cfg.Nacos.Username,
+			"password": syscfg.Cfg.Nacos.Password,
+		}).
+		SetResult(&loginRes{}).
+		Post(fmt.Sprintf(
+			"http://%s:%d/nacos/v3/auth/user/login",
+			syscfg.Cfg.Nacos.Host,
+			syscfg.Cfg.Nacos.Port,
+		))
+	if resp != nil {
+		logger.Debugf(
+			"nacos login: %s %s (status code: %d)",
+			resp.Request.Method,
+			resp.Request.URL,
+			resp.StatusCode(),
+		)
+	}
 	if err != nil {
 		return
 	}
-	defer func() {
-		err = resp.Body.Close()
-	}()
 
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
+	if code := resp.StatusCode(); code != http.StatusOK {
+		err = fmt.Errorf("request fail, StatusCode: %d", code)
 		return
 	}
-	var logRes loginRes
-	err = json.Unmarshal(data, &logRes)
-	if err != nil {
-		return
-	}
-	if logRes.AccessToken == "" {
+	logRes := resp.Result().(*loginRes)
+	if logRes == nil || logRes.AccessToken == "" {
 		err = errors.New("request success, but no token return")
 		return
 	}
@@ -128,35 +94,47 @@ type confResp struct {
 
 // 获取 Nacos 配置
 func (c *cli) GetConfig(accessToken, dataId string) (config string, configType string, err error) {
-	// curl -X GET 'http://127.0.0.1:8848/nacos/v3/client/ns/instance/list?serviceName=quickstart.test.service&accessToken=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ2b3lhZ2VyIiwiZXhwIjoxNzU2NzEwNjM1fQ.t7V7uLFL0y8bHSeZ-tMWykI6jlr0pcNpnR-b_LbpEis'
-	resp, err := request.NewRequest(
-		fmt.Sprintf(
-			"http://%s/nacos/v3/client/cs/config?accessToken=%s&namespaceId=%s&groupName=%s&dataId=%s",
-			nacosCfg.addr,
-			accessToken,
-			nacosCfg.namespace,
-			nacosCfg.group,
-			dataId,
-		),
-		request.WithTimeout(time.Second*5),
-	).Do()
+	var resp *resty.Response
+	resp, err = restyCli.R().
+		SetRetryCount(3).
+		SetRetryWaitTime(time.Second).
+		SetRetryAllowNonIdempotent(true).
+		SetRetryConditions(
+			func(r *resty.Response, err error) bool { // return true to retry
+				return r.StatusCode() != http.StatusOK
+			},
+		).
+		SetQueryParams(map[string]string{
+			"accessToken": accessToken,
+			"namespaceId": syscfg.Cfg.Nacos.Namespace,
+			"groupName":   syscfg.Cfg.Nacos.Group,
+			"dataId":      dataId,
+		}).
+		SetResult(&confResp{}).
+		Get(fmt.Sprintf(
+			"http://%s:%d/nacos/v3/client/cs/config",
+			syscfg.Cfg.Nacos.Host,
+			syscfg.Cfg.Nacos.Port,
+		))
+	if resp != nil {
+		logger.Infof(
+			"nacos cs config: %s %s (status code: %d)",
+			resp.Request.Method,
+			resp.Request.URL,
+			resp.StatusCode(),
+		)
+	}
 	if err != nil {
 		return
 	}
-	defer func() {
-		err = resp.Body.Close()
-	}()
 
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
+	if code := resp.StatusCode(); code != http.StatusOK {
+		err = fmt.Errorf("request fail, StatusCode: %d", code)
 		return
 	}
-	var cr confResp
-	err = json.Unmarshal(data, &cr)
-	if err != nil {
-		return
-	}
-	if cr.Data.Content == "" {
+	cr := resp.Result().(*confResp)
+
+	if cr == nil || cr.Data.Content == "" {
 		err = errors.New("request success, but no config return")
 		return
 	}
