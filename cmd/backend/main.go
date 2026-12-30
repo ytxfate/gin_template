@@ -6,7 +6,7 @@ import (
 	"gin_template/internal/backend/middleware"
 	"gin_template/internal/backend/routers"
 	"gin_template/internal/backend/webconfig"
-	"gin_template/internal/configs"
+	"gin_template/internal/pkg/configs"
 	"gin_template/internal/pkg/dbtools"
 	"gin_template/pkg/logger"
 	"gin_template/pkg/syscfg"

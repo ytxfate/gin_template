@@ -1,7 +1,7 @@
 package dbtools
 
 import (
-	"gin_template/internal/configs"
+	"gin_template/internal/pkg/configs"
 	"gin_template/pkg/gaussdbgorm"
 	"gin_template/pkg/mongodb"
 )
