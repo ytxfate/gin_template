@@ -1,6 +1,8 @@
 package logger
 
-import "testing"
+import (
+	"testing"
+)
 
 func TestLogger(t *testing.T) {
 	initLogger(false)
@@ -58,4 +60,19 @@ func TestLogger5(t *testing.T) {
 	initLogger(true)
 	initLogger(true)
 	Info("Info")
+}
+
+func TestLogger6(t *testing.T) {
+	initLogger(false)
+	NDebug("TT", "Debug")
+	NInfo("TT", "Info")
+	NWarn("TT", "Warn")
+	NError("TT", "Error")
+	NDPanic("TT", "DPanic")
+
+	NDebugf("TT", "Debugf: %s", "Debugf")
+	NInfof("TT", "Infof: %s", "Infof")
+	NWarnf("TT", "Warnf: %s", "Warnf")
+	NErrorf("TT", "Errorf: %s", "Errorf")
+	NDPanicf("TT", "DPanicf: %s", "DPanicf")
 }
