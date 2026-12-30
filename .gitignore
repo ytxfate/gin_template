@@ -17,3 +17,7 @@
 # IDE
 .idea
 .vscode
+
+# build
+*-arm64-*
+*-x86_64-*
