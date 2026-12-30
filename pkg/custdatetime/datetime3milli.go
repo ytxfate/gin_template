@@ -4,7 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,7 +18,11 @@ type DateTime3Milli time.Time
 
 func (d *DateTime3Milli) UnmarshalJSON(data []byte) (err error) {
 	ds := strings.Trim(string(data), "\"")
-	t, err := time.Parse(dt3mDefaultFmt, ds)
+	pds := ds
+	if dl := len(dt3mDefaultFmt); len(ds) > dl {
+		pds = ds[:dl]
+	}
+	t, err := time.Parse(dt3mDefaultFmt, pds)
 	if err != nil {
 		// 移除非必要字符
 		ds = strings.ReplaceAll(ds, "-", "")
@@ -38,7 +42,7 @@ func (d *DateTime3Milli) UnmarshalJSON(data []byte) (err error) {
 }
 
 func (d DateTime3Milli) MarshalJSON() ([]byte, error) {
-	return []byte(fmt.Sprintf("%q", time.Time(d).Format(dt3mDefaultFmt))), nil
+	return strconv.AppendQuote([]byte{}, time.Time(d).Format(dt3mDefaultFmt)), nil
 }
 
 // Implement driver.Valuer for saving JSONB
